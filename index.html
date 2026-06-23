@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SafeWatts — Panel de Control</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          base: '#0A0E14',
+          surface: '#111720',
+          surface2: '#161D27',
+          surface3: '#1B232D',
+          edge: '#232C38',
+          edge2: '#2E3A48',
+          ink: '#E7EDF3',
+          inkdim: '#8A99AA',
+          inkfaint: '#56636F',
+          accent: '#00E6A8',
+          blue: '#3DA5FF',
+          amber: '#FFB648',
+          danger: '#FF4561',
+          dangerdim: '#3A1620',
+        },
+        fontFamily: {
+          display: ['"Space Grotesk"', 'sans-serif'],
+          sans: ['"Inter"', 'sans-serif'],
+          mono: ['"JetBrains Mono"', 'monospace'],
+        },
+      }
+    }
+  };
+</script>
+
+<style>
+  :root{
+    --bg:#0A0E14; --surface:#111720; --surface2:#161D27; --surface3:#1B232D;
+    --edge:#232C38; --edge2:#2E3A48; --ink:#E7EDF3; --inkdim:#8A99AA; --inkfaint:#56636F;
+    --accent:#00E6A8; --blue:#3DA5FF; --amber:#FFB648; --danger:#FF4561;
+  }
+
+  body{
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px),
+      radial-gradient(circle at 18% -10%, rgba(0,230,168,.09), transparent 55%),
+      radial-gradient(circle at 92% 5%, rgba(61,165,255,.07), transparent 55%);
+    background-size: 40px 40px, 40px 40px, auto, auto;
+    background-attachment: fixed;
+    color: var(--ink);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+  }
+
+  .panel-card{
+    position: relative;
+    background: var(--surface2);
+    border: 1px solid var(--edge2);
+    border-radius: 14px;
+    padding: 1.25rem;
+    transition: border-color .3s ease, background-color .3s ease, box-shadow .3s ease;
+  }
+  .panel-card.is-warning{
+    border-color: var(--amber);
+    box-shadow: 0 0 0 1px rgba(255,182,72,.12), 0 10px 26px -10px rgba(255,182,72,.28);
+  }
+  .panel-card.is-tripped{
+    border-color: var(--danger);
+    background-color: rgba(255,69,97,.06);
+    animation: tripGlow 2.4s ease-in-out infinite;
+  }
+  @keyframes tripGlow{
+    0%,100%{ box-shadow: 0 0 0 1px rgba(255,69,97,.25), 0 0 18px -2px rgba(255,69,97,.25); }
+    50%{ box-shadow: 0 0 0 1px rgba(255,69,97,.4), 0 0 34px 2px rgba(255,69,97,.4); }
+  }
+  .panel-card.flicker{ animation: flicker .6s steps(8,end); }
+  @keyframes flicker{
+    0%,100%{opacity:1;} 10%,30%,50%,70%{opacity:.35;} 20%,40%,60%,80%{opacity:1;}
+  }
+
+  .corner{ position:absolute; width:14px; height:14px; border-color: var(--edge2); transition: border-color .3s ease; pointer-events:none; }
+  .corner-tl{ top:-1px; left:-1px; border-top:2px solid; border-left:2px solid; border-top-left-radius:8px; }
+  .corner-tr{ top:-1px; right:-1px; border-top:2px solid; border-right:2px solid; border-top-right-radius:8px; }
+  .corner-bl{ bottom:-1px; left:-1px; border-bottom:2px solid; border-left:2px solid; border-bottom-left-radius:8px; }
+  .corner-br{ bottom:-1px; right:-1px; border-bottom:2px solid; border-right:2px solid; border-bottom-right-radius:8px; }
+  .panel-card.is-tripped .corner{ border-color: var(--danger); }
+  .panel-card.is-warning .corner{ border-color: var(--amber); }
+
+  .gauge-track{ position:relative; background: var(--surface3); border-radius:999px; height:8px; overflow:hidden; }
+  .gauge-fill{ height:100%; border-radius:999px; background: var(--accent); width:0%; transition: width .5s cubic-bezier(.4,0,.2,1), background-color .3s ease; }
+  .gauge-fill.is-warning{ background: var(--amber); }
+  .gauge-fill.is-tripped{ background: var(--danger); }
+  .gauge-limit-mark{ position:absolute; top:-3px; bottom:-3px; width:2px; background: var(--inkfaint); opacity:.55; }
+
+  .badge{ display:inline-flex; align-items:center; gap:.4rem; font-family:'JetBrains Mono',monospace; font-size:.68rem; letter-spacing:.04em; padding:.32rem .6rem; border-radius:999px; font-weight:600; white-space:nowrap; }
+  .badge-accent{ color:var(--accent); background: rgba(0,230,168,.1); }
+  .badge-amber{ color:var(--amber); background: rgba(255,182,72,.12); }
+  .badge-danger{ color:var(--danger); background: rgba(255,69,97,.14); }
+
+  .dot{ width:6px; height:6px; border-radius:50%; display:inline-block; flex-shrink:0; }
+  .dot-accent{ background:var(--accent); box-shadow:0 0 6px var(--accent); }
+  .dot-amber{ background:var(--amber); box-shadow:0 0 6px var(--amber); }
+  .dot-danger{ background:var(--danger); box-shadow:0 0 6px var(--danger); animation: blinkDot 1s infinite; }
+  @keyframes blinkDot{ 50%{opacity:.25;} }
+
+  #eventLog::-webkit-scrollbar{ width:8px; }
+  #eventLog::-webkit-scrollbar-track{ background:transparent; }
+  #eventLog::-webkit-scrollbar-thumb{ background: var(--edge2); border-radius:4px; }
+
+  @media (prefers-reduced-motion: reduce){
+    .panel-card.is-tripped, .dot-danger, .flicker{ animation:none !important; }
+    *{ transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+
+<body class="font-sans">
+
+  <div class="fixed top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-accent/60 to-transparent z-10"></div>
+
+  <!-- ENCABEZADO -->
+  <header class="max-w-7xl mx-auto px-4 sm:px-6 pt-7 sm:pt-9">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-surface2 border border-edge2 grid place-items-center text-accent shrink-0">
+          <svg viewBox="0 0 24 24" class="w-6 h-6" fill="currentColor"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>
+        </div>
+        <div>
+          <h1 class="font-display font-bold text-xl sm:text-2xl tracking-tight text-ink leading-none">Safe<span class="text-accent">Watts</span></h1>
+          <p class="font-mono text-[10.5px] tracking-[.18em] text-inkfaint uppercase mt-1">Panel de control IoT</p>
+        </div>
+      </div>
+
+      <div class="inline-flex items-center gap-2 rounded-full border border-accent/30 bg-accent/10 px-4 py-2">
+        <span class="dot dot-accent"></span>
+        <span class="font-mono text-[11px] sm:text-[13px] font-semibold tracking-wide text-accent">SISTEMA ACTIVO / RED ESTABLE</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MONITOREO EN VIVO (forma de onda de red) -->
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 mt-6">
+    <div class="panel-card !p-0 overflow-hidden">
+      <div class="corner corner-tl"></div><div class="corner corner-tr"></div><div class="corner corner-bl"></div><div class="corner corner-br"></div>
+      <div class="flex flex-col sm:flex-row sm:items-center gap-6 p-5 sm:p-6">
+        <div class="flex-1 min-w-0">
+          <p class="font-mono text-[10.5px] tracking-[.18em] text-inkfaint uppercase mb-2">Monitoreo de red — tiempo real</p>
+          <svg id="waveSvg" viewBox="0 0 600 80" preserveAspectRatio="none" class="w-full h-16 sm:h-20">
+            <path id="waveFillPath" d="" fill="#00E6A8" opacity="0.12"></path>
+            <path id="wavePath" d="" fill="none" stroke="#00E6A8" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" style="filter:drop-shadow(0 0 6px rgba(0,230,168,.5))"></path>
+          </svg>
+        </div>
+        <div class="flex sm:flex-col gap-6 sm:gap-4 sm:border-l sm:border-edge2 sm:pl-6 shrink-0">
+          <div>
+            <p class="font-mono text-[10px] tracking-[.16em] text-inkfaint uppercase">Consumo total</p>
+            <p class="font-mono text-2xl sm:text-3xl font-semibold text-ink tabular-nums"><span id="totalPower">0</span><span class="text-sm text-inkdim ml-1">W</span></p>
+          </div>
+          <div>
+            <p class="font-mono text-[10px] tracking-[.16em] text-inkfaint uppercase">Circuitos protegidos</p>
+            <p class="font-mono text-2xl sm:text-3xl font-semibold tabular-nums"><span id="protectedCount" class="text-inkdim">0</span><span class="text-sm text-inkdim ml-1">/ 3</span></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TARJETAS DE ELECTRODOMÉSTICOS -->
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 mt-10">
+    <p class="font-mono text-[11px] tracking-[.18em] text-inkfaint uppercase mb-4">Circuitos monitoreados</p>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+
+      <!-- CARD: HELADERA -->
+      <div id="card-heladera" class="panel-card">
+        <div class="corner corner-tl"></div><div class="corner corner-tr"></div><div class="corner corner-bl"></div><div class="corner corner-br"></div>
+
+        <div class="flex items-start justify-between mb-4 gap-2">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-surface border border-edge2 grid place-items-center text-accent shrink-0">
+              <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="6" y="2" width="12" height="20" rx="1.5"/><line x1="6" y1="9.5" x2="18" y2="9.5"/><line x1="9" y1="5" x2="9" y2="7.2"/><line x1="9" y1="12" x2="9" y2="14.2"/>
+              </svg>
+            </div>
+            <div>
+              <h3 class="font-display font-semibold text-ink leading-tight">Heladera</h3>
+              <p class="font-mono text-[10px] text-inkfaint tracking-wide">CIRCUITO 01</p>
+            </div>
+          </div>
+          <span id="badge-heladera" class="badge badge-accent"><span class="dot dot-accent"></span>OPERATIVO</span>
+        </div>
+
+        <div class="mb-4">
+          <p class="font-mono text-[10px] text-inkfaint tracking-[.14em] uppercase mb-1">Consumo actual</p>
+          <p class="font-mono text-3xl font-semibold text-ink tabular-nums"><span id="reading-heladera">250</span><span class="text-sm text-inkdim ml-1">W</span></p>
+        </div>
+
+        <div class="gauge-track mb-1">
+          <div id="fill-heladera" class="gauge-fill"></div>
+          <div class="gauge-limit-mark" style="left:76.9%"></div>
+        </div>
+        <div class="flex justify-between mb-5">
+          <span class="font-mono text-[10px] text-inkfaint">0 W</span>
+          <span class="font-mono text-[10px] text-inkfaint">Límite: 800 W</span>
+        </div>
+
+        <div class="flex items-stretch gap-2">
+          <label class="sr-only" for="input-heladera">Consumo actual de la heladera en watts</label>
+          <div class="relative flex-1">
+            <input id="input-heladera" type="number" min="0" step="10" value="250"
+              class="w-full bg-surface border border-edge2 rounded-lg pl-3 pr-8 py-2.5 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent/50 transition disabled:opacity-40">
+            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-inkfaint font-mono">W</span>
+          </div>
+          <button id="btn-heladera" type="button"
+            class="px-4 rounded-lg bg-accent text-[#06120E] font-semibold text-sm font-display hover:brightness-110 active:scale-95 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+            Simular Consumo
+          </button>
+        </div>
+        <button id="reset-heladera" type="button"
+          class="hidden w-full mt-2 py-2 rounded-lg border border-danger/50 text-danger text-sm font-display font-medium hover:bg-danger/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/50">
+          Restablecer circuito
+        </button>
+
+        <p id="lasttime-heladera" class="font-mono text-[10px] text-inkfaint mt-3">Última lectura: —</p>
+
+        <div id="banner-heladera" class="hidden mt-4 rounded-lg border border-danger/40 bg-dangerdim/40 p-3">
+          <p class="text-[13px] leading-snug text-danger font-medium"></p>
+        </div>
+      </div>
+
+      <!-- CARD: AIRE ACONDICIONADO -->
+      <div id="card-ac" class="panel-card">
+        <div class="corner corner-tl"></div><div class="corner corner-tr"></div><div class="corner corner-bl"></div><div class="corner corner-br"></div>
+
+        <div class="flex items-start justify-between mb-4 gap-2">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-surface border border-edge2 grid place-items-center text-accent shrink-0">
+              <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="6" width="20" height="9" rx="1.5"/><line x1="5" y1="9" x2="13" y2="9"/><line x1="5" y1="11.7" x2="11" y2="11.7"/><path d="M17.5 8.2a2 2 0 1 1 .5 2.6"/>
+              </svg>
+            </div>
+            <div>
+              <h3 class="font-display font-semibold text-ink leading-tight">Aire Acondicionado</h3>
+              <p class="font-mono text-[10px] text-inkfaint tracking-wide">CIRCUITO 02</p>
+            </div>
+          </div>
+          <span id="badge-ac" class="badge badge-accent"><span class="dot dot-accent"></span>OPERATIVO</span>
+        </div>
+
+        <div class="mb-4">
+          <p class="font-mono text-[10px] text-inkfaint tracking-[.14em] uppercase mb-1">Consumo actual</p>
+          <p class="font-mono text-3xl font-semibold text-ink tabular-nums"><span id="reading-ac">1500</span><span class="text-sm text-inkdim ml-1">W</span></p>
+        </div>
+
+        <div class="gauge-track mb-1">
+          <div id="fill-ac" class="gauge-fill"></div>
+          <div class="gauge-limit-mark" style="left:76.9%"></div>
+        </div>
+        <div class="flex justify-between mb-5">
+          <span class="font-mono text-[10px] text-inkfaint">0 W</span>
+          <span class="font-mono text-[10px] text-inkfaint">Límite: 3000 W</span>
+        </div>
+
+        <div class="flex items-stretch gap-2">
+          <label class="sr-only" for="input-ac">Consumo actual del aire acondicionado en watts</label>
+          <div class="relative flex-1">
+            <input id="input-ac" type="number" min="0" step="10" value="1500"
+              class="w-full bg-surface border border-edge2 rounded-lg pl-3 pr-8 py-2.5 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent/50 transition disabled:opacity-40">
+            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-inkfaint font-mono">W</span>
+          </div>
+          <button id="btn-ac" type="button"
+            class="px-4 rounded-lg bg-accent text-[#06120E] font-semibold text-sm font-display hover:brightness-110 active:scale-95 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+            Simular Consumo
+          </button>
+        </div>
+        <button id="reset-ac" type="button"
+          class="hidden w-full mt-2 py-2 rounded-lg border border-danger/50 text-danger text-sm font-display font-medium hover:bg-danger/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/50">
+          Restablecer circuito
+        </button>
+
+        <p id="lasttime-ac" class="font-mono text-[10px] text-inkfaint mt-3">Última lectura: —</p>
+
+        <div id="banner-ac" class="hidden mt-4 rounded-lg border border-danger/40 bg-dangerdim/40 p-3">
+          <p class="text-[13px] leading-snug text-danger font-medium"></p>
+        </div>
+      </div>
+
+      <!-- CARD: SMART TV / COMPUTADORA -->
+      <div id="card-tv" class="panel-card">
+        <div class="corner corner-tl"></div><div class="corner corner-tr"></div><div class="corner corner-bl"></div><div class="corner corner-br"></div>
+
+        <div class="flex items-start justify-between mb-4 gap-2">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-surface border border-edge2 grid place-items-center text-accent shrink-0">
+              <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="12" rx="1.5"/><line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/>
+                <path d="M9.5 8.5l3 2-3 2z" fill="currentColor" stroke="none"/>
+              </svg>
+            </div>
+            <div>
+              <h3 class="font-display font-semibold text-ink leading-tight">Smart TV / Computadora</h3>
+              <p class="font-mono text-[10px] text-inkfaint tracking-wide">CIRCUITO 03</p>
+            </div>
+          </div>
+          <span id="badge-tv" class="badge badge-accent"><span class="dot dot-accent"></span>OPERATIVO</span>
+        </div>
+
+        <div class="mb-4">
+          <p class="font-mono text-[10px] text-inkfaint tracking-[.14em] uppercase mb-1">Consumo actual</p>
+          <p class="font-mono text-3xl font-semibold text-ink tabular-nums"><span id="reading-tv">120</span><span class="text-sm text-inkdim ml-1">W</span></p>
+        </div>
+
+        <div class="gauge-track mb-1">
+          <div id="fill-tv" class="gauge-fill"></div>
+          <div class="gauge-limit-mark" style="left:76.9%"></div>
+        </div>
+        <div class="flex justify-between mb-5">
+          <span class="font-mono text-[10px] text-inkfaint">0 W</span>
+          <span class="font-mono text-[10px] text-inkfaint">Límite: 400 W</span>
+        </div>
+
+        <div class="flex items-stretch gap-2">
+          <label class="sr-only" for="input-tv">Consumo actual de la Smart TV o computadora en watts</label>
+          <div class="relative flex-1">
+            <input id="input-tv" type="number" min="0" step="10" value="120"
+              class="w-full bg-surface border border-edge2 rounded-lg pl-3 pr-8 py-2.5 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent/50 transition disabled:opacity-40">
+            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-inkfaint font-mono">W</span>
+          </div>
+          <button id="btn-tv" type="button"
+            class="px-4 rounded-lg bg-accent text-[#06120E] font-semibold text-sm font-display hover:brightness-110 active:scale-95 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+            Simular Consumo
+          </button>
+        </div>
+        <button id="reset-tv" type="button"
+          class="hidden w-full mt-2 py-2 rounded-lg border border-danger/50 text-danger text-sm font-display font-medium hover:bg-danger/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/50">
+          Restablecer circuito
+        </button>
+
+        <p id="lasttime-tv" class="font-mono text-[10px] text-inkfaint mt-3">Última lectura: —</p>
+
+        <div id="banner-tv" class="hidden mt-4 rounded-lg border border-danger/40 bg-dangerdim/40 p-3">
+          <p class="text-[13px] leading-snug text-danger font-medium"></p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- CONSOLA DE EVENTOS -->
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 mt-10 mb-8">
+    <div class="panel-card !p-0 overflow-hidden">
+      <div class="corner corner-tl"></div><div class="corner corner-tr"></div><div class="corner corner-bl"></div><div class="corner corner-br"></div>
+      <div class="flex items-center justify-between px-5 py-3 border-b border-edge2">
+        <p class="font-mono text-[11px] tracking-[.18em] text-inkdim uppercase">&gt; Consola de eventos del tablero</p>
+        <div class="flex items-center gap-2">
+          <span class="dot dot-accent"></span>
+          <span class="font-mono text-[10px] text-inkfaint">live</span>
+        </div>
+      </div>
+      <div id="eventLog" aria-live="polite" class="h-56 sm:h-64 overflow-y-auto px-5 py-4 space-y-1.5 font-mono text-[12.5px] leading-relaxed"></div>
+    </div>
+  </section>
+
+  <footer class="text-center pb-8">
+    <p class="font-mono text-[10.5px] text-inkfaint">Prototipo académico — SafeWatts · Tableros eléctricos inteligentes con IoT e IA</p>
+  </footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const devices = [
+    { id:'heladera', circuit:1, name:'Heladera', prep:'de la', nominal:250, limit:800 },
+    { id:'ac',       circuit:2, name:'Aire Acondicionado', prep:'del', nominal:1500, limit:3000 },
+    { id:'tv',       circuit:3, name:'Smart TV / Computadora', prep:'de la', nominal:120, limit:400 }
+  ];
+
+  const byId = {};
+  devices.forEach(d => byId[d.id] = d);
+
+  const state = {};
+  devices.forEach(d => { state[d.id] = { current: d.nominal, status: 'normal', lastReading: null }; });
+
+  const el = id => document.getElementById(id);
+  const nowStr = () => new Date().toLocaleTimeString('es-AR', { hour12: false });
+
+  const logEl = el('eventLog');
+  function addLog(msg, type) {
+    const colorMap = { info:'text-inkdim', success:'text-accent', warning:'text-amber', danger:'text-danger' };
+    const line = document.createElement('div');
+    line.className = colorMap[type] || colorMap.info;
+    line.innerHTML = '<span class="text-inkfaint">[' + nowStr() + ']</span> ' + msg;
+    logEl.appendChild(line);
+    while (logEl.children.length > 60) logEl.removeChild(logEl.firstChild);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function classify(current, limit) {
+    if (current > limit) return 'tripped';
+    if (current >= limit * 0.85) return 'warning';
+    return 'normal';
+  }
+
+  function totalPower() {
+    return devices.reduce((sum, d) => {
+      const s = state[d.id];
+      return sum + (s.status === 'tripped' ? 0 : s.current);
+    }, 0);
+  }
+  function protectedCount() {
+    return devices.filter(d => state[d.id].status === 'tripped').length;
+  }
+
+  function updateSummary() {
+    el('totalPower').textContent = Math.round(totalPower());
+    const n = protectedCount();
+    const pc = el('protectedCount');
+    pc.textContent = n;
+    pc.className = n > 0 ? 'text-danger' : 'text-inkdim';
+  }
+
+  function render(id) {
+    const d = byId[id];
+    const s = state[id];
+    const card = el('card-' + id);
+    const fill = el('fill-' + id);
+    const badge = el('badge-' + id);
+    const banner = el('banner-' + id);
+    const input = el('input-' + id);
+    const btn = el('btn-' + id);
+    const resetBtn = el('reset-' + id);
+    const reading = el('reading-' + id);
+    const lastTime = el('lasttime-' + id);
+
+    reading.textContent = Math.round(s.current);
+    const trackMax = d.limit * 1.3;
+    fill.style.width = Math.min((s.current / trackMax) * 100, 100) + '%';
+
+    card.classList.remove('is-warning', 'is-tripped');
+    fill.classList.remove('is-warning', 'is-tripped');
+
+    if (s.status === 'tripped') {
+      card.classList.add('is-tripped');
+      fill.classList.add('is-tripped');
+      badge.className = 'badge badge-danger';
+      badge.innerHTML = '<span class="dot dot-danger"></span>CIRCUITO ABIERTO';
+      banner.classList.remove('hidden');
+      banner.querySelector('p').textContent =
+        '🔴 APAGADO PREVENTIVO: El circuito ' + d.prep + ' ' + d.name +
+        ' se ha desconectado automáticamente debido a un consumo excesivo y riesgo de sobrecalentamiento.';
+      input.disabled = true;
+      btn.disabled = true;
+      btn.classList.add('opacity-40', 'cursor-not-allowed');
+      resetBtn.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+      input.disabled = false;
+      btn.disabled = false;
+      btn.classList.remove('opacity-40', 'cursor-not-allowed');
+      resetBtn.classList.add('hidden');
+      if (s.status === 'warning') {
+        card.classList.add('is-warning');
+        fill.classList.add('is-warning');
+        badge.className = 'badge badge-amber';
+        badge.innerHTML = '<span class="dot dot-amber"></span>ATENCIÓN';
+      } else {
+        badge.className = 'badge badge-accent';
+        badge.innerHTML = '<span class="dot dot-accent"></span>OPERATIVO';
+      }
+    }
+    if (s.lastReading) lastTime.textContent = 'Última lectura: ' + s.lastReading;
+    updateSummary();
+  }
+
+  let spikeUntil = 0;
+
+  function simulate(id) {
+    const d = byId[id];
+    const s = state[id];
+    const input = el('input-' + id);
+    let val = parseFloat(input.value);
+    if (isNaN(val) || val < 0) val = 0;
+    input.value = val;
+
+    const prevStatus = s.status;
+    s.current = val;
+    s.status = classify(val, d.limit);
+    s.lastReading = nowStr();
+
+    if (s.status === 'tripped' && prevStatus !== 'tripped') {
+      addLog('⚠️ ALERTA: Corte preventivo ejecutado en circuito ' + d.circuit + ' (' + d.name + ').', 'danger');
+      spikeUntil = Date.now() + 1800;
+      flashCard(id);
+    } else if (s.status === 'warning' && prevStatus !== 'warning' && prevStatus !== 'tripped') {
+      addLog('IA detectó consumo elevado en circuito ' + d.circuit + ' (' + d.name + '): ' + val + 'W. Monitoreo intensificado.', 'warning');
+    } else if (s.status === 'normal' && prevStatus !== 'normal') {
+      addLog('Circuito ' + d.circuit + ' (' + d.name + ') dentro de parámetros normales.', 'success');
+    } else {
+      addLog('Lectura actualizada en circuito ' + d.circuit + ' (' + d.name + '): ' + val + 'W.', 'info');
+    }
+    render(id);
+  }
+
+  function resetCircuit(id) {
+    const d = byId[id];
+    const s = state[id];
+    s.current = d.nominal;
+    s.status = 'normal';
+    s.lastReading = nowStr();
+    el('input-' + id).value = d.nominal;
+    addLog('✅ Circuito ' + d.circuit + ' (' + d.name + ') restablecido manualmente. Operación normal reanudada.', 'success');
+    render(id);
+  }
+
+  function flashCard(id) {
+    const card = el('card-' + id);
+    card.classList.add('flicker');
+    setTimeout(() => card.classList.remove('flicker'), 700);
+  }
+
+  devices.forEach(d => {
+    el('btn-' + d.id).addEventListener('click', () => simulate(d.id));
+    el('reset-' + d.id).addEventListener('click', () => resetCircuit(d.id));
+    const input = el('input-' + d.id);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); simulate(d.id); } });
+    input.addEventListener('blur', () => simulate(d.id));
+    render(d.id);
+  });
+
+  // --- Forma de onda de la red (oscilograma de consumo total) ---
+  const wavePath = el('wavePath');
+  const waveFillPath = el('waveFillPath');
+  const N = 60, W = 600, H = 80;
+  const samples = new Array(N).fill(0.15);
+  const maxScale = devices.reduce((s, d) => s + d.limit, 0);
+
+  function tick() {
+    const norm = Math.min(totalPower() / maxScale, 1.15);
+    const noise = (Math.random() - 0.5) * 0.035;
+    samples.shift();
+    samples.push(Math.max(0, norm + noise));
+
+    let dPath = '', fPath = '';
+    for (let i = 0; i < N; i++) {
+      const x = (i / (N - 1)) * W;
+      const y = H - 8 - samples[i] * (H - 20);
+      dPath += (i === 0 ? 'M' : ' L') + x.toFixed(1) + ',' + y.toFixed(1);
+      fPath += (i === 0 ? 'M' : ' L') + x.toFixed(1) + ',' + y.toFixed(1);
+    }
+    fPath += ' L' + W + ',' + H + ' L0,' + H + ' Z';
+
+    wavePath.setAttribute('d', dPath);
+    waveFillPath.setAttribute('d', fPath);
+
+    const spiking = Date.now() < spikeUntil;
+    wavePath.setAttribute('stroke', spiking ? '#FF4561' : '#00E6A8');
+    waveFillPath.setAttribute('fill', spiking ? '#FF4561' : '#00E6A8');
+  }
+  setInterval(tick, 220);
+  tick();
+
+  setInterval(() => {
+    addLog('Monitoreo continuo activo — red estable. Consumo total: ' + Math.round(totalPower()) + 'W.', 'info');
+  }, 12000);
+
+  addLog('Monitoreando red eléctrica...', 'info');
+  addLog('3 circuitos detectados: Heladera, Aire Acondicionado, Smart TV / Computadora.', 'info');
+  updateSummary();
+})();
+</script>
+
+</body>
+</html>
